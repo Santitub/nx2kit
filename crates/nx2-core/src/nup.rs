@@ -427,10 +427,28 @@ impl<S: ReadAt> Nup<S> {
 }
 
 /// Whether a TOC name is one plain path component. Game packages never
-/// hold anything else; names such as `..`, `a/b`, `a\\b` or `C:` could
-/// make a path that leaves the output folder, so `walk` skips them.
+/// hold anything else; names such as `..`, `a/b`, `a\b` or `C:` could
+/// make a path that leaves the output folder, so `walk` skips them, and
+/// control characters or Windows device names (`CON`, `nul.txt`) would not
+/// write a file there either.
 pub fn safe_name(name: &str) -> bool {
-    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', ':', '\0'])
+    !name.is_empty()
+        && name != "."
+        && name != ".."
+        && !name.contains(['/', '\\', ':'])
+        && !name.chars().any(char::is_control)
+        && !windows_device(name)
+}
+
+/// `CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9` and `LPT1`-`LPT9`, with any
+/// extension and in any case: Windows opens the device, not a file.
+fn windows_device(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name).trim_end();
+    let upper = stem.to_ascii_uppercase();
+    matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (upper.len() == 4
+            && (upper.starts_with("COM") || upper.starts_with("LPT"))
+            && matches!(upper.as_bytes()[3], b'1'..=b'9'))
 }
 
 fn join(prefix: &str, name: &str) -> String {

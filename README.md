@@ -202,7 +202,8 @@ need no game data. `crates/nx2-cli/tests` runs the binary end to end. CI
 runs the same checks on Linux, Windows and macOS.
 
 Bug reports are welcome. Include the command, the full error and the
-game and version it happened with. Do not attach game files.
+game and version it happened with. Do not attach game files. See
+[CONTRIBUTING.md](CONTRIBUTING.md) for how to submit changes.
 
 ## Legal
 

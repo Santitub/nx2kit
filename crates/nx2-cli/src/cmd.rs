@@ -30,7 +30,7 @@ pub(crate) fn open_inputs(inputs: &[String]) -> Result<Opened> {
     let bad = opened.nup.unsafe_names();
     if !bad.is_empty() {
         eprintln!(
-            "warning: skipping {} entries whose names would leave the output folder: {:?}",
+            "warning: skipping {} entries whose names are not safe file names: {:?}",
             bad.len(),
             &bad[..bad.len().min(5)]
         );

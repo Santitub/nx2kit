@@ -98,16 +98,35 @@ fn expand(path: String, data: Vec<u8>, depth: usize, report: &mut Report) {
     report.files.push(Unpacked { path, data });
 }
 
-/// Keeps the member's subdirectories but drops anything that could escape
-/// the archive directory.
 /// Whether `rel` is a relative `/`-separated path that stays inside the
 /// folder it is joined to on every platform: no empty, `.` or `..`
-/// component, no `\\`, no drive (`:`) and no NUL.
+/// component, no `\`, no drive (`:`), no control characters and no
+/// Windows device name (`CON`, `nul.txt`). The same rule as
+/// `nx2_core::nup::safe_name`, applied to each component.
 pub fn safe_rel_path(rel: &str) -> bool {
-    rel.split('/')
-        .all(|p| !p.is_empty() && p != "." && p != ".." && !p.contains(['\\', ':', '\0']))
+    rel.split('/').all(|p| {
+        !p.is_empty()
+            && p != "."
+            && p != ".."
+            && !p.contains(['\\', ':'])
+            && !p.chars().any(char::is_control)
+            && !windows_device(p)
+    })
 }
 
+/// `CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9` and `LPT1`-`LPT9`, with any
+/// extension and in any case: Windows opens the device, not a file.
+fn windows_device(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name).trim_end();
+    let upper = stem.to_ascii_uppercase();
+    matches!(upper.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (upper.len() == 4
+            && (upper.starts_with("COM") || upper.starts_with("LPT"))
+            && matches!(upper.as_bytes()[3], b'1'..=b'9'))
+}
+
+/// Keeps the member's subdirectories but drops anything that could escape
+/// the archive directory.
 fn sanitize_member(name: &str) -> String {
     let parts: Vec<&str> = name
         .split(['/', '\\'])
@@ -124,6 +143,26 @@ fn sanitize_member(name: &str) -> String {
 mod tests {
     use super::*;
     use crate::sarc::tests::build;
+
+    #[test]
+    fn unsafe_relative_paths() {
+        for ok in [
+            "a",
+            "Data/x.bin",
+            "cone.d/x",
+            "COM0",
+            "LPT10",
+            "console.txt",
+        ] {
+            assert!(safe_rel_path(ok), "{ok}");
+        }
+        for bad in [
+            "", "../x", "a/./b", "a//b", "/abs", "a\\b", "C:x", "a\nb", "a\0b", "CON", "nul.txt",
+            "Aux.bin", "dir/com1", "lpt9.log", "PRN ",
+        ] {
+            assert!(!safe_rel_path(bad), "{bad:?}");
+        }
+    }
 
     #[test]
     fn expands_nested_containers() {

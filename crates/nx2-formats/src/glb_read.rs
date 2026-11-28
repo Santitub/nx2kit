@@ -4,6 +4,8 @@
 //! by material). Positions end up in model space: skinned vertices through
 //! their joints' bind matrices, the others through their node's transform.
 
+use std::cell::Cell;
+
 use serde_json::Value;
 
 use crate::error::{Error, Result};
@@ -46,6 +48,9 @@ const MAX_ELEMENTS: usize = 1 << 24;
 struct Doc<'a> {
     json: Value,
     bin: &'a [u8],
+    /// Numbers all accessors may still produce: each accessor is bounded,
+    /// but a file can name many of them (or one many times).
+    budget: Cell<usize>,
 }
 
 impl Doc<'_> {
@@ -61,6 +66,10 @@ impl Doc<'_> {
             Some("MAT4") => 16,
             _ => return Err(bad("accessor type")),
         };
+        let total = count.checked_mul(n).ok_or(bad("accessor too large"))?;
+        let left = self.budget.get().checked_sub(total);
+        self.budget
+            .set(left.ok_or(bad("accessors hold more numbers than the file"))?);
         let ct = a["componentType"].as_u64().unwrap_or(0);
         let size = match ct {
             5120 | 5121 => 1,
@@ -159,7 +168,11 @@ pub fn read(data: &[u8], bind: &dyn Fn(&str) -> Option<Mat4>) -> Result<Vec<Mesh
         .map_err(|e| bad(&e.to_string()))?;
     let at = 20 + len.div_ceil(4) * 4;
     let bin = data.get(at + 8..).unwrap_or(&[]);
-    let doc = Doc { json, bin };
+    // Every number comes from at least one byte of the buffer (a few
+    // accessors, such as joints, may be read twice); zero-filled accessors
+    // get a fixed allowance.
+    let budget = Cell::new(2 * bin.len() + MAX_ELEMENTS * 4);
+    let doc = Doc { json, bin, budget };
     let nodes = doc.json["nodes"].as_array().cloned().unwrap_or_default();
     let mut parent = vec![None; nodes.len()];
     for (i, n) in nodes.iter().enumerate() {

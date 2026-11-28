@@ -213,7 +213,8 @@ comprobaciones en Linux, Windows y macOS.
 
 Los informes de errores son bienvenidos. Incluye el comando, el error
 completo y el juego y la versión con los que ocurrió. No adjuntes archivos
-del juego.
+del juego. Consulta [CONTRIBUTING.md](CONTRIBUTING.md) para saber cómo
+enviar cambios.
 
 ## Aviso legal
 

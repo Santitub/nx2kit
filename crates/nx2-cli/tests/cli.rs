@@ -155,6 +155,8 @@ fn crafted_names_stay_inside_the_output() {
     let nup = build(&[Package::new(0x0400_0000_0000_0000, 0)
         .romfs("../../escaped.txt", b"x")
         .romfs("Movie/../../../escaped.webm", b"x")
+        .romfs("Data/escaped\nline.bin", b"x")
+        .romfs("Data/CON.escaped", b"x")
         .romfs("Data/kept.bin", b"kept")]);
     let g = d.join("game.nup");
     fs::write(&g, nup).unwrap();
@@ -162,7 +164,7 @@ fn crafted_names_stay_inside_the_output() {
     for cmd in ["dump", "extract"] {
         let r = nx2(&[cmd, g.to_str().unwrap(), "-o", out.to_str().unwrap()]);
         assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
-        assert!(String::from_utf8_lossy(&r.stderr).contains("would leave the output folder"));
+        assert!(String::from_utf8_lossy(&r.stderr).contains("not safe file names"));
     }
     let mut found = Vec::new();
     walk(&d, &mut found);

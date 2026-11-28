@@ -519,6 +519,23 @@ pub(crate) fn base64(data: &[u8]) -> String {
 mod tests {
     use super::*;
 
+    /// YAML nested far deeper than any BYML is refused, not recursed
+    /// into until the stack overflows: flow (one line) and block style.
+    #[test]
+    fn deep_yaml_is_refused() {
+        let n = 100_000;
+        let flow = format!("root: {}{}\n", "[".repeat(n), "]".repeat(n));
+        let e = from_yaml(&flow).unwrap_err().to_string();
+        assert!(e.contains("nesting too deep"), "{e}");
+        let block: String = (0..1000).map(|i| format!("{}-\n", " ".repeat(i))).collect();
+        let e = from_yaml(&block).unwrap_err().to_string();
+        assert!(e.contains("nesting too deep"), "{e}");
+        let ok: String = (0..100)
+            .map(|i| format!("{}k{i}:\n", " ".repeat(i)))
+            .collect();
+        assert!(from_yaml(&(ok + &" ".repeat(100) + "v: 1\n")).is_ok());
+    }
+
     /// Arrays of two values that both point at the next array, 30 levels
     /// deep: 2^30 nodes from 500 bytes unless the budget stops it.
     #[test]

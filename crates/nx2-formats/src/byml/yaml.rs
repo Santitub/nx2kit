@@ -89,9 +89,25 @@ fn is_seq_item(t: &str) -> bool {
 struct P {
     lines: Vec<Line>,
     i: usize,
+    /// Sequences and mappings open around the current line.
+    depth: usize,
 }
 
 impl P {
+    /// Runs `f` one container deeper, refusing to go past the binary
+    /// parser's limit (each level is a call, so deep files would overflow
+    /// the stack).
+    fn deeper<T>(&mut self, f: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        if self.depth >= MAX_DEPTH {
+            let no = self.lines.get(self.i).map_or(0, |l| l.no);
+            return Err(err(no, "nesting too deep"));
+        }
+        self.depth += 1;
+        let r = f(self);
+        self.depth -= 1;
+        r
+    }
+
     /// The block node starting at the current line, whose lines are
     /// indented exactly `indent`.
     fn block(&mut self, indent: usize, tag: Option<&str>) -> Result<Value> {
@@ -110,6 +126,10 @@ impl P {
     }
 
     fn seq(&mut self, indent: usize) -> Result<Value> {
+        self.deeper(|p| p.seq_items(indent))
+    }
+
+    fn seq_items(&mut self, indent: usize) -> Result<Value> {
         let mut out = Vec::new();
         while let Some(l) = self.lines.get(self.i).cloned() {
             if l.indent != indent || !is_seq_item(&l.text) {
@@ -143,6 +163,10 @@ impl P {
     }
 
     fn map(&mut self, indent: usize) -> Result<Vec<(String, Value)>> {
+        self.deeper(|p| p.map_entries(indent))
+    }
+
+    fn map_entries(&mut self, indent: usize) -> Result<Vec<(String, Value)>> {
         let mut out: Vec<(String, Value)> = Vec::new();
         while let Some(l) = self.lines.get(self.i).cloned() {
             if l.indent != indent {
@@ -232,6 +256,8 @@ struct Flow<'a> {
     s: &'a [u8],
     p: usize,
     no: usize,
+    /// Values open around the current position (`[[[...]]]` nests).
+    depth: usize,
 }
 
 impl Flow<'_> {
@@ -245,6 +271,16 @@ impl Flow<'_> {
     }
 
     fn value(&mut self, in_flow: bool) -> Result<Value> {
+        if self.depth >= MAX_DEPTH {
+            return Err(err(self.no, "nesting too deep"));
+        }
+        self.depth += 1;
+        let r = self.value_inner(in_flow);
+        self.depth -= 1;
+        r
+    }
+
+    fn value_inner(&mut self, in_flow: bool) -> Result<Value> {
         self.ws();
         let mut tag = None;
         if self.s.get(self.p) == Some(&b'!') {
@@ -542,6 +578,7 @@ fn scalar_or_flow(text: &str, no: usize, tag: Option<&str>) -> Result<Value> {
         s: text.as_bytes(),
         p: 0,
         no,
+        depth: 0,
     };
     let v = match tag {
         Some(t) => typed_scalar(text, Some(t), no, false)?,
@@ -572,6 +609,7 @@ pub fn from_yaml(text: &str) -> Result<Document> {
     let mut p = P {
         lines: lines(text)?,
         i: 0,
+        depth: 0,
     };
     let root = match p.lines.first().cloned() {
         None => Value::Null,

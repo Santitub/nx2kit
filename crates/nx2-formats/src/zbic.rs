@@ -380,6 +380,11 @@ pub fn to_zstd(d: &[u8]) -> Result<Vec<u8>> {
 /// Decompresses ZBIC data of `size` bytes.
 pub fn decompress(d: &[u8], size: usize) -> Result<Vec<u8>> {
     use std::io::Read;
+    // Executable segments shrink 3 to 7 times; a header claiming far more
+    // would let a frame of repeated bytes take up to 4 GiB.
+    if size > d.len().saturating_mul(256) + (1 << 20) {
+        return Err(bad("ZBIC: implausible decompressed size"));
+    }
     let frames = to_zstd(d)?;
     // Streamed, so memory follows the data rather than the header's size.
     let mut dec = zstd::stream::read::Decoder::with_buffer(&frames[..]).map_err(Error::Io)?;
