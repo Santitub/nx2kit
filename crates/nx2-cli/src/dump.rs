@@ -33,7 +33,8 @@ use nx2_core::nup::{PackageKind, Section};
 use nx2_core::open::Opened;
 use nx2_formats::gltf::Glb;
 use nx2_formats::{
-    ainb, asb, baev, bfevfl, bfttf, buil, byml, fcam, fmaa, fmdl, image, layout, sarc, tex, zs,
+    ainb, asb, baev, bfevfl, bfttf, buil, byml, fcam, fmaa, fmdl, image, layout, sarc, tex, unpack,
+    zs,
 };
 
 use crate::cmd::{open_inputs, plan_options};
@@ -370,7 +371,7 @@ fn archive(name: &str, data: &[u8], ctx: &Ctx, depth: usize) -> Result<Output> {
     let dir = format!("{name}.d");
     for e in sarc::entries(data)? {
         let member = e.name.trim_start_matches('/');
-        if member.split('/').any(|p| p == ".." || p.is_empty()) {
+        if !unpack::safe_rel_path(member) {
             out.warnings.push(format!("{member}: unsafe path, skipped"));
             continue;
         }
@@ -543,7 +544,7 @@ fn read_job(opened: &Opened, job: &Job) -> Result<Vec<u8>> {
     if !nup.is_available(f) {
         bail!("outside the available volumes");
     }
-    let mut data = Vec::with_capacity(f.size as usize);
+    let mut data = Vec::with_capacity(extract::capacity(f.size));
     let (len, digest) = extract::stream_file(nup, f, &mut data)?;
     if len != f.size || digest != f.sha256 {
         bail!("SHA-256 mismatch");

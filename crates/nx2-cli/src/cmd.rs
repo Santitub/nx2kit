@@ -27,6 +27,14 @@ pub(crate) fn open_inputs(inputs: &[String]) -> Result<Opened> {
         spinner.finish_and_clear();
         opened?
     };
+    let bad = opened.nup.unsafe_names();
+    if !bad.is_empty() {
+        eprintln!(
+            "warning: skipping {} entries whose names would leave the output folder: {:?}",
+            bad.len(),
+            &bad[..bad.len().min(5)]
+        );
+    }
     crate::zsdic::from_nup(&opened.nup);
     Ok(opened)
 }

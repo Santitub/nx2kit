@@ -395,6 +395,13 @@ fn part_path(dest: &Path) -> PathBuf {
     dest.with_file_name(name)
 }
 
+/// What to reserve for `len` decoded bytes of a file: the TOC size, but no
+/// more than 256 MiB up front, so a crafted size cannot exhaust memory
+/// before the data proves it (the buffer still grows to the real size).
+pub fn capacity(len: u64) -> usize {
+    len.min(1 << 28) as usize
+}
+
 /// Reads one complete file into memory (for small lookups such as model data).
 pub fn read_file<S: ReadAt>(nup: &Nup<S>, f: &FileEntry) -> Result<Vec<u8>> {
     read_head(nup, f, f.size)
@@ -406,7 +413,7 @@ pub fn read_head<S: ReadAt>(nup: &Nup<S>, f: &FileEntry, len: u64) -> Result<Vec
     let failed = |e: io::Error| Error::Other(e.to_string());
     let extent = ExtentReader::new(nup.source(), f.extent_offset, f.extent_size);
     let len = len.min(f.size);
-    let mut out = Vec::with_capacity(len as usize);
+    let mut out = Vec::with_capacity(capacity(len));
     match f.codec {
         Codec::Raw => {
             extent.take(len).read_to_end(&mut out).map_err(failed)?;

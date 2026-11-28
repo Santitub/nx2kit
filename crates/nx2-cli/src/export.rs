@@ -89,7 +89,7 @@ fn read(opened: &Opened, job: &Job) -> Result<Vec<u8>> {
     if !nup.is_available(f) {
         bail!("outside the available volumes");
     }
-    let mut data = Vec::with_capacity(f.size as usize);
+    let mut data = Vec::with_capacity(extract::capacity(f.size));
     let (len, digest) = extract::stream_file(nup, f, &mut data)?;
     if len != f.size || digest != f.sha256 {
         bail!("SHA-256 mismatch");

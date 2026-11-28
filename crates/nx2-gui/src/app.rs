@@ -1771,6 +1771,10 @@ fn mod_name(root: &Path) -> String {
 }
 
 fn write_out(log: &Log, out: &Path, rel: &str, data: &[u8]) -> Option<PathBuf> {
+    if !nx2_formats::unpack::safe_rel_path(rel) {
+        log.error(format!("Ruta no segura, no se exporta: {rel}"));
+        return None;
+    }
     let p = out.join(rel);
     let r = p
         .parent()

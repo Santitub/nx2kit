@@ -448,25 +448,7 @@ pub(crate) fn read_value(d: &[u8], at: usize, code: u32) -> Option<[f64; 4]> {
 }
 
 fn to_f16(x: f32) -> u16 {
-    let b = x.to_bits();
-    let sign = ((b >> 16) & 0x8000) as u16;
-    let exp = ((b >> 23) & 0xFF) as i32 - 127 + 15;
-    let man = b & 0x7F_FFFF;
-    if x.is_nan() {
-        return sign | 0x7E00;
-    }
-    if exp >= 31 {
-        return sign | 0x7C00;
-    }
-    if exp <= 0 {
-        if exp < -10 {
-            return sign;
-        }
-        let m = (man | 0x80_0000) >> (14 - exp);
-        return sign | ((m + 0x1000) >> 13) as u16;
-    }
-    let v = ((exp as u32) << 10 | man >> 13) + ((man >> 12) & 1);
-    sign | v.min(0x7C00) as u16
+    crate::image::to_half(x)
 }
 
 /// Encodes one value in place: the inverse of [`read_value`].
@@ -1616,6 +1598,17 @@ pub fn to_mtl_with(model: &Model, prefix: &str, overrides: &[Option<MtlOverride>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every finite half (subnormals included) survives f16 -> f32 -> f16.
+    #[test]
+    fn f16_round_trips() {
+        for h in 0..=u16::MAX {
+            if h & 0x7C00 == 0x7C00 && h & 0x3FF != 0 {
+                continue; // NaN
+            }
+            assert_eq!(to_f16(crate::tex::half(h)), h, "{h:#06x}");
+        }
+    }
 
     fn mat(samplers: &[&str], textures: &[&str]) -> Material {
         Material {

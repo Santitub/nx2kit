@@ -15,6 +15,7 @@
 //! dictionaries (hexadecimal keys). [`from_yaml`] reads it back and
 //! [`write`] builds the binary.
 
+use std::cell::Cell;
 use std::fmt::Write as _;
 
 mod write;
@@ -45,6 +46,13 @@ const DOUBLE: u8 = 0xD6;
 const NULL: u8 = 0xFF;
 
 const MAX_DEPTH: usize = 256;
+
+/// What a document may expand to, in values plus copied bytes / 32, beyond
+/// twice its size: shared subtrees (the game's writer merges equal ones) are
+/// copied each time they are referenced, so a small file can point at the
+/// same node over and over. The game's own files stay under half a value
+/// per byte.
+const BUDGET_BASE: usize = 1 << 20;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
@@ -105,6 +113,7 @@ pub fn parse(data: &[u8]) -> Result<Document> {
     let root_offset = r.u32(12)? as usize;
 
     let mut p = Parser {
+        budget: Cell::new(BUDGET_BASE + 2 * data.len()),
         r,
         keys: Vec::new(),
         strings: Vec::new(),
@@ -130,12 +139,22 @@ pub fn parse(data: &[u8]) -> Result<Document> {
 }
 
 struct Parser<'a> {
+    /// Values (and copied bytes / 32) still allowed.
+    budget: Cell<usize>,
     r: Reader<'a>,
     keys: Vec<String>,
     strings: Vec<String>,
 }
 
 impl Parser<'_> {
+    fn spend(&self, n: usize) -> Result<()> {
+        let left = self.budget.get().checked_sub(n).ok_or(Error::Format(
+            "BYML: expands too much (nodes referenced over and over)",
+        ))?;
+        self.budget.set(left);
+        Ok(())
+    }
+
     fn u24(&self, off: usize) -> Result<usize> {
         let b = self.r.bytes(off, 3)?;
         Ok(match self.r.endian {
@@ -164,6 +183,7 @@ impl Parser<'_> {
         if depth > MAX_DEPTH {
             return Err(Error::Format("BYML: nesting too deep"));
         }
+        self.spend(1)?;
         let kind = self.r.u8(off)?;
         let count = self.u24(off + 1)?;
         match kind {
@@ -176,7 +196,7 @@ impl Parser<'_> {
                     .map(Value::Array)
             }
             HASH => {
-                let mut map = Vec::with_capacity(count);
+                let mut map = Vec::new();
                 for i in 0..count {
                     let e = off + 4 + 8 * i;
                     let key_index = self.u24(e)?;
@@ -187,6 +207,7 @@ impl Parser<'_> {
                         .get(key_index)
                         .cloned()
                         .unwrap_or_else(|| format!("<key {key_index}>"));
+                    self.spend(key.len() / 32)?;
                     map.push((key, self.child(kind, raw, depth)?));
                 }
                 Ok(Value::Map(map))
@@ -231,7 +252,8 @@ impl Parser<'_> {
 
     fn scalar(&self, kind: u8, raw: u32) -> Result<Value> {
         let off = raw as usize;
-        Ok(match kind {
+        self.spend(1)?;
+        let v = match kind {
             STRING => Value::String(
                 self.strings
                     .get(off)
@@ -260,7 +282,13 @@ impl Parser<'_> {
                     "BYML: unknown node type {other:#04x}"
                 )))
             }
-        })
+        };
+        self.spend(match &v {
+            Value::String(x) => x.len() / 32,
+            Value::Binary(x) | Value::File(x, _) => x.len() / 32,
+            _ => 0,
+        })?;
+        Ok(v)
     }
 }
 
@@ -490,6 +518,22 @@ pub(crate) fn base64(data: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Arrays of two values that both point at the next array, 30 levels
+    /// deep: 2^30 nodes from 500 bytes unless the budget stops it.
+    #[test]
+    fn shared_subtrees_do_not_explode() {
+        let mut d = vec![b'Y', b'B', 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0];
+        for i in 0..30u32 {
+            let next = 16 + (i + 1) * 16;
+            d.extend_from_slice(&[ARRAY, 2, 0, 0, ARRAY, ARRAY, 0, 0]);
+            d.extend_from_slice(&next.to_le_bytes());
+            d.extend_from_slice(&next.to_le_bytes());
+        }
+        d.extend_from_slice(&[ARRAY, 0, 0, 0]);
+        let e = parse(&d).unwrap_err().to_string();
+        assert!(e.contains("expands too much"), "{e}");
+    }
 
     /// Little-endian v7 document: {"Name": "Link", "Hp": 3, "Pos": [1.5, -2]}.
     fn sample() -> Vec<u8> {

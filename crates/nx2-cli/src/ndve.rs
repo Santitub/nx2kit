@@ -377,7 +377,7 @@ pub(crate) fn pair_videos(
 pub(crate) fn decode_stream(opened: &Opened, a: &Paired) -> Result<bwav::Pcm> {
     let nup = &opened.nup;
     let f = &nup.files[a.file];
-    let mut data = Vec::with_capacity(f.size as usize);
+    let mut data = Vec::with_capacity(extract::capacity(f.size));
     let (len, digest) = extract::stream_file(nup, f, &mut data)?;
     if len != f.size || digest != f.sha256 {
         bail!("{} failed its SHA-256 check", a.path);

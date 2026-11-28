@@ -201,8 +201,8 @@ La documentación detallada está en inglés:
 ## Desarrollo
 
 ```sh
-cargo test --release --workspace
-cargo clippy --release --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 

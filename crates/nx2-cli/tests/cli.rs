@@ -150,6 +150,32 @@ fn dump_converts_keeps_and_resumes() {
 }
 
 #[test]
+fn crafted_names_stay_inside_the_output() {
+    let d = tmp("traversal");
+    let nup = build(&[Package::new(0x0400_0000_0000_0000, 0)
+        .romfs("../../escaped.txt", b"x")
+        .romfs("Movie/../../../escaped.webm", b"x")
+        .romfs("Data/kept.bin", b"kept")]);
+    let g = d.join("game.nup");
+    fs::write(&g, nup).unwrap();
+    let out = d.join("a/b/out");
+    for cmd in ["dump", "extract"] {
+        let r = nx2(&[cmd, g.to_str().unwrap(), "-o", out.to_str().unwrap()]);
+        assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+        assert!(String::from_utf8_lossy(&r.stderr).contains("would leave the output folder"));
+    }
+    let mut found = Vec::new();
+    walk(&d, &mut found);
+    assert!(
+        found
+            .iter()
+            .all(|p| !p.to_string_lossy().contains("escaped")),
+        "{found:?}"
+    );
+    assert!(found.iter().any(|p| p.ends_with("kept.bin")), "{found:?}");
+}
+
+#[test]
 fn missing_dictionary_is_explained() {
     let d = tmp("zsdic");
     // A zstd frame whose header names dictionary 0x00C0FFEE.

@@ -100,6 +100,14 @@ fn expand(path: String, data: Vec<u8>, depth: usize, report: &mut Report) {
 
 /// Keeps the member's subdirectories but drops anything that could escape
 /// the archive directory.
+/// Whether `rel` is a relative `/`-separated path that stays inside the
+/// folder it is joined to on every platform: no empty, `.` or `..`
+/// component, no `\\`, no drive (`:`) and no NUL.
+pub fn safe_rel_path(rel: &str) -> bool {
+    rel.split('/')
+        .all(|p| !p.is_empty() && p != "." && p != ".." && !p.contains(['\\', ':', '\0']))
+}
+
 fn sanitize_member(name: &str) -> String {
     let parts: Vec<&str> = name
         .split(['/', '\\'])

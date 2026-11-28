@@ -349,6 +349,8 @@ impl<S: ReadAt> Nup<S> {
 
     /// Every file of a package, depth-first in TOC order (files and
     /// subdirectories interleaved exactly as the child array lists them).
+    /// Entries whose name is not a plain component ([`safe_name`]) are
+    /// skipped with everything below them.
     pub fn walk(&self, pkg: &Package) -> Vec<WalkEntry> {
         let mut out = Vec::new();
         for (section, dir) in pkg.sections() {
@@ -380,7 +382,7 @@ impl<S: ReadAt> Nup<S> {
             let child = child as usize;
             if child >= self.dirs.len() {
                 let file = child - self.dirs.len();
-                if let Some(f) = self.files.get(file) {
+                if let Some(f) = self.files.get(file).filter(|f| safe_name(&f.name)) {
                     out.push(WalkEntry {
                         package,
                         section,
@@ -388,11 +390,26 @@ impl<S: ReadAt> Nup<S> {
                         file,
                     });
                 }
-            } else {
+            } else if safe_name(&self.dirs[child].name) {
                 let sub = join(&prefix, &self.dirs[child].name);
                 self.walk_dir(package, section, child as u32, sub, depth + 1, out);
             }
         }
+    }
+
+    /// Directory and file names that [`walk`](Self::walk) skips because
+    /// they are not plain components (a damaged or crafted package).
+    pub fn unsafe_names(&self) -> Vec<&str> {
+        let roots: Vec<u32> = self
+            .packages
+            .iter()
+            .flat_map(|p| p.sections().map(|(_, d)| d))
+            .collect();
+        let dirs = (self.dirs.iter().enumerate())
+            .filter(|(i, _)| !roots.contains(&(*i as u32)))
+            .map(|(_, d)| d.name.as_str());
+        let files = self.files.iter().map(|f| f.name.as_str());
+        dirs.chain(files).filter(|n| !safe_name(n)).collect()
     }
 
     /// Whether the extent of `f` lies inside the readable source (relevant for
@@ -407,6 +424,13 @@ impl<S: ReadAt> Nup<S> {
             .checked_add(len)
             .is_some_and(|end| end <= self.src.len())
     }
+}
+
+/// Whether a TOC name is one plain path component. Game packages never
+/// hold anything else; names such as `..`, `a/b`, `a\\b` or `C:` could
+/// make a path that leaves the output folder, so `walk` skips them.
+pub fn safe_name(name: &str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', ':', '\0'])
 }
 
 fn join(prefix: &str, name: &str) -> String {

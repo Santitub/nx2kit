@@ -39,6 +39,10 @@ pub fn base_name(n: &str) -> &str {
     }
 }
 
+/// Elements an accessor without a buffer view may declare (it reads as
+/// zeros, so nothing else bounds it).
+const MAX_ELEMENTS: usize = 1 << 24;
+
 struct Doc<'a> {
     json: Value,
     bin: &'a [u8],
@@ -66,6 +70,10 @@ impl Doc<'_> {
         };
         let norm = a["normalized"].as_bool().unwrap_or(false);
         let Some(view) = a["bufferView"].as_u64() else {
+            // All zeros: no data behind it, so bound it by hand.
+            if count > MAX_ELEMENTS {
+                return Err(bad("accessor too large"));
+            }
             return Ok((n, vec![0.0; count * n]));
         };
         if a.get("sparse").is_some() {
@@ -78,6 +86,15 @@ impl Doc<'_> {
         let start = v["byteOffset"].as_u64().unwrap_or(0) as usize
             + a["byteOffset"].as_u64().unwrap_or(0) as usize;
         let stride = v["byteStride"].as_u64().map_or(size * n, |s| s as usize);
+        // The last element must end inside the buffer before anything is
+        // allocated for `count` elements.
+        let end = count
+            .checked_sub(1)
+            .and_then(|last| last.checked_mul(stride))
+            .and_then(|x| x.checked_add(start)?.checked_add(size * n));
+        if count > 0 && end.is_none_or(|e| e > self.bin.len()) {
+            return Err(bad("accessor outside the buffer"));
+        }
         let mut out = Vec::with_capacity(count * n);
         for e in 0..count {
             for k in 0..n {
@@ -105,24 +122,28 @@ impl Doc<'_> {
         Ok((n, out))
     }
 
-    fn local(&self, node: &Value) -> Mat4 {
-        if let Some(m) = node["matrix"].as_array() {
-            return Mat4(std::array::from_fn(|i| m[i].as_f64().unwrap_or(0.0)));
-        }
-        let f = |k: &str, d: &[f64]| -> Vec<f64> {
-            node[k]
-                .as_array()
-                .map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect())
-                .unwrap_or_else(|| d.to_vec())
+    fn local(&self, node: &Value) -> Result<Mat4> {
+        let f = |k: &str, d: &[f64]| -> Result<Vec<f64>> {
+            match node[k].as_array() {
+                Some(a) if a.len() == d.len() => {
+                    Ok(a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect())
+                }
+                Some(_) => Err(bad(&format!("node {k} needs {} numbers", d.len()))),
+                None => Ok(d.to_vec()),
+            }
         };
-        let t = f("translation", &[0.0; 3]);
-        let r = f("rotation", &[0.0, 0.0, 0.0, 1.0]);
-        let s = f("scale", &[1.0; 3]);
-        Mat4::from_trs(
+        if node["matrix"].is_array() {
+            let m = f("matrix", &[0.0; 16])?;
+            return Ok(Mat4(std::array::from_fn(|i| m[i])));
+        }
+        let t = f("translation", &[0.0; 3])?;
+        let r = f("rotation", &[0.0, 0.0, 0.0, 1.0])?;
+        let s = f("scale", &[1.0; 3])?;
+        Ok(Mat4::from_trs(
             [t[0], t[1], t[2]],
             Quat([r[0], r[1], r[2], r[3]]),
             [s[0], s[1], s[2]],
-        )
+        ))
     }
 }
 
@@ -148,18 +169,18 @@ pub fn read(data: &[u8], bind: &dyn Fn(&str) -> Option<Mat4>) -> Result<Vec<Mesh
             }
         }
     }
-    let world = |mut i: usize| -> Mat4 {
-        let mut m = doc.local(&nodes[i]);
+    let world = |mut i: usize| -> Result<Mat4> {
+        let mut m = doc.local(nodes.get(i).ok_or(bad("joint outside the nodes"))?)?;
         let mut guard = 0;
         while let Some(p) = parent[i] {
-            m = doc.local(&nodes[p]).mul(&m);
+            m = doc.local(&nodes[p])?.mul(&m);
             i = p;
             guard += 1;
             if guard > nodes.len() {
                 break;
             }
         }
-        m
+        Ok(m)
     };
     let mut out = Vec::new();
     for (ni, node) in nodes.iter().enumerate() {
@@ -201,12 +222,15 @@ pub fn read(data: &[u8], bind: &dyn Fn(&str) -> Option<Mat4>) -> Result<Vec<Mesh
                 } else {
                     Mat4::IDENTITY
                 };
-                let w = bind(&jn).unwrap_or_else(|| world(j));
+                let w = match bind(&jn) {
+                    Some(w) => w,
+                    None => world(j)?,
+                };
                 joint_mats.push(w.mul(&inv));
                 m.joints.push(jn);
             }
         }
-        let node_world = world(ni);
+        let node_world = world(ni)?;
         for prim in mesh["primitives"].as_array().into_iter().flatten() {
             if prim["mode"].as_u64().unwrap_or(4) != 4 {
                 continue;
@@ -216,22 +240,31 @@ pub fn read(data: &[u8], bind: &dyn Fn(&str) -> Option<Mat4>) -> Result<Vec<Mesh
                 continue;
             };
             let base = m.positions.len();
-            let (_, pos) = doc.floats(pa as usize)?;
+            let (width, pos) = doc.floats(pa as usize)?;
+            if width != 3 {
+                return Err(bad("POSITION must be VEC3"));
+            }
             let n = pos.len() / 3;
-            let get = |k: &str| -> Result<Option<(usize, Vec<f64>)>> {
-                match attrs[k].as_u64() {
-                    Some(a) => doc.floats(a as usize).map(Some),
-                    None => Ok(None),
+            // A per-vertex attribute: `width` numbers for each of the n vertices.
+            let get = |k: &str, width: usize| -> Result<Option<Vec<f64>>> {
+                let Some(a) = attrs[k].as_u64() else {
+                    return Ok(None);
+                };
+                let (w, v) = doc.floats(a as usize)?;
+                if w != width || v.len() != n * width {
+                    return Err(bad(&format!("{k} must be {n} VEC{width}")));
                 }
+                Ok(Some(v))
             };
-            let nrm = get("NORMAL")?;
-            let tan = get("TANGENT")?;
+            let nrm = get("NORMAL", 3)?;
+            let tan = get("TANGENT", 4)?;
             let mut skin: Vec<Vec<(usize, f32)>> = vec![Vec::new(); n];
             let mut skinned = false;
             for s in 0..4 {
-                let (Some((_, j)), Some((_, w))) =
-                    (get(&format!("JOINTS_{s}"))?, get(&format!("WEIGHTS_{s}"))?)
-                else {
+                let (Some(j), Some(w)) = (
+                    get(&format!("JOINTS_{s}"), 4)?,
+                    get(&format!("WEIGHTS_{s}"), 4)?,
+                ) else {
                     break;
                 };
                 skinned = !joint_mats.is_empty();
@@ -266,13 +299,13 @@ pub fn read(data: &[u8], bind: &dyn Fn(&str) -> Option<Mat4>) -> Result<Vec<Mesh
                 };
                 let p = [pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]];
                 m.positions.push(mat.transform_point(p));
-                if let Some((_, nv)) = &nrm {
+                if let Some(nv) = &nrm {
                     let x = mat.transform_vector([nv[3 * v], nv[3 * v + 1], nv[3 * v + 2]]);
                     m.normals
                         .get_or_insert_with(|| vec![[0.0, 0.0, 1.0]; base])
                         .push(x);
                 }
-                if let Some((_, tv)) = &tan {
+                if let Some(tv) = &tan {
                     let x = mat.transform_vector([tv[4 * v], tv[4 * v + 1], tv[4 * v + 2]]);
                     let w = if tv[4 * v + 3] < 0.0 { -1.0 } else { 1.0 };
                     m.tangents
@@ -292,7 +325,7 @@ pub fn read(data: &[u8], bind: &dyn Fn(&str) -> Option<Mat4>) -> Result<Vec<Mesh
                 }
             }
             for s in 0.. {
-                let Some((_, uv)) = get(&format!("TEXCOORD_{s}"))? else {
+                let Some(uv) = get(&format!("TEXCOORD_{s}"), 2)? else {
                     for set in m.uvs.iter_mut().skip(s) {
                         set.resize(base + n, [0.0, 0.0]);
                     }

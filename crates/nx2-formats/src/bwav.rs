@@ -203,7 +203,7 @@ impl Bwav<'_> {
 
 /// DSP-ADPCM: 8-byte frames of 14 samples, history starting at zero.
 pub fn dsp_decode(data: &[u8], coefs: &[i16; 16], samples: usize) -> Vec<i16> {
-    let mut out = Vec::with_capacity(samples);
+    let mut out = Vec::with_capacity(samples.min(data.len() / 8 * 14));
     let (mut h1, mut h2) = (0i32, 0i32);
     'frames: for frame in data.chunks_exact(8) {
         let scale = 1i32 << (frame[0] & 0x0F);
@@ -370,6 +370,15 @@ pub fn decode(
     let mut padded = 0;
     for (i, ch) in file.channels.iter().enumerate() {
         let n = ch.samples as usize;
+        // A channel's samples come from the file's bytes, zero-padded only
+        // at its very end: a header that declares far more would decode to
+        // gigabytes of silence. The game's files never declare more than
+        // the file holds.
+        if ch.codec != Codec::Opus && ch.data_len() > file.data.len() + 0x10000 {
+            return Err(Error::Invalid(format!(
+                "channel {i} declares {n} samples, more than the file holds"
+            )));
+        }
         let (mut pcm, tolerance) = match ch.codec {
             Codec::Pcm16 => (
                 file.channel_data(i)

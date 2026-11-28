@@ -37,7 +37,8 @@ pub fn is_nso(d: &[u8]) -> bool {
 /// LZ4 block decompression into exactly `size` bytes.
 pub fn lz4_block(src: &[u8], size: usize) -> Result<Vec<u8>> {
     let bad = || Error::Format("LZ4: damaged block");
-    let mut out = Vec::with_capacity(size);
+    // LZ4 expands at most 255 times; `size` comes from the header.
+    let mut out = Vec::with_capacity(size.min(src.len().saturating_mul(255)));
     let mut i = 0;
     let len = |i: &mut usize, mut n: usize| -> Result<usize> {
         if n == 15 {

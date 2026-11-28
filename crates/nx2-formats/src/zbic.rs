@@ -379,11 +379,15 @@ pub fn to_zstd(d: &[u8]) -> Result<Vec<u8>> {
 
 /// Decompresses ZBIC data of `size` bytes.
 pub fn decompress(d: &[u8], size: usize) -> Result<Vec<u8>> {
+    use std::io::Read;
     let frames = to_zstd(d)?;
-    let mut dec = zstd::bulk::Decompressor::new().map_err(Error::Io)?;
-    dec.set_parameter(zstd::zstd_safe::DParameter::WindowLogMax(31))
+    // Streamed, so memory follows the data rather than the header's size.
+    let mut dec = zstd::stream::read::Decoder::with_buffer(&frames[..]).map_err(Error::Io)?;
+    dec.window_log_max(31).map_err(Error::Io)?;
+    let mut out = Vec::with_capacity(size.min(frames.len().saturating_mul(16)));
+    dec.take(size as u64 + 1)
+        .read_to_end(&mut out)
         .map_err(Error::Io)?;
-    let out = dec.decompress(&frames, size).map_err(Error::Io)?;
     if out.len() != size {
         return Err(bad("ZBIC: wrong decompressed size"));
     }

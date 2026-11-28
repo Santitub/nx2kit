@@ -25,3 +25,9 @@ indicatif = "0.17"
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# The BC6H tests compare against texture2ddecoder, whose decoder shifts past
+# the integer width on some blocks (wrapping is what it means): debug builds
+# would panic inside it.
+[profile.dev.package.texture2ddecoder]
+overflow-checks = false

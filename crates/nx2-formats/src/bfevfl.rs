@@ -21,15 +21,28 @@
 //! Event   0x28 (v3) / 0x30 (v4): name, u8 type, type-specific fields
 //! ```
 
+use std::cell::Cell;
+
 use serde_json::{json, Map, Value};
 
 use crate::error::{Error, Result};
 
 struct R<'a> {
     d: &'a [u8],
+    /// Values (and string bytes / 32) still allowed: containers can be
+    /// referenced from many places, and each reference is copied. The
+    /// game's own files stay under 0.06 values per byte.
+    budget: Cell<usize>,
 }
 
 impl R<'_> {
+    fn spend(&self, n: usize) -> Result<()> {
+        let left = self.budget.get().checked_sub(n).ok_or(Error::Format(
+            "BFEVFL: expands too much (containers referenced over and over)",
+        ))?;
+        self.budget.set(left);
+        Ok(())
+    }
     fn u8(&self, o: usize) -> Result<u8> {
         self.d
             .get(o)
@@ -67,6 +80,7 @@ impl R<'_> {
             return Ok(String::new());
         }
         let n = self.u16(p)? as usize;
+        self.spend(n / 32)?;
         let b = self
             .d
             .get(p + 2..p + 2 + n)
@@ -121,6 +135,7 @@ fn item_value(r: &R, p: usize, depth: usize) -> Result<Value> {
     if n > 0x10000 {
         return Err(Error::Format("BFEVFL: implausible array"));
     }
+    r.spend(1 + n)?;
     Ok(match ty {
         1 => container(r, p, depth + 1)?,
         2 => json!(r.u32(v)? as i32),
@@ -452,7 +467,10 @@ pub fn to_json(d: &[u8]) -> Result<Value> {
     if !is_bfevfl(d) {
         return Err(Error::Format("not a BFEVFL file"));
     }
-    let r = R { d };
+    let r = R {
+        d,
+        budget: Cell::new((1 << 20) + 2 * d.len()),
+    };
     let version = r.u16(8)?;
     if d.get(0x0C..0x0E) != Some(&[0xFF, 0xFE]) {
         return Err(Error::Format("BFEVFL: big-endian files are not supported"));
@@ -1161,6 +1179,33 @@ pub fn from_json(v: &Value) -> Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Containers of 8 items that all point at the next one, 15 levels
+    /// deep: 8^15 copies from 2 KB unless the budget stops it.
+    #[test]
+    fn shared_containers_do_not_explode() {
+        let levels = 15;
+        let size = 0x10 + 8 * 8;
+        let base = 0x10; // offset 0 is the null pointer
+        let mut d = vec![0u8; base + levels * size + 0x10];
+        for k in 0..levels {
+            let p = base + k * size;
+            let next = p + size;
+            d[p] = 1;
+            d[p + 2] = 8;
+            for i in 0..8 {
+                let o = p + 0x10 + 8 * i;
+                d[o..o + 8].copy_from_slice(&(next as u64).to_le_bytes());
+            }
+        }
+        d[base + levels * size] = 1; // last: an empty container
+        let r = R {
+            d: &d,
+            budget: Cell::new((1 << 20) + 2 * d.len()),
+        };
+        let e = container(&r, base, 0).unwrap_err().to_string();
+        assert!(e.contains("expands too much"), "{e}");
+    }
 
     /// A tiny v4 flowchart: one actor with one action, two events, one
     /// entry point.

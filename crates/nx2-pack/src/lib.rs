@@ -458,9 +458,9 @@ pub fn pack(tree: &Tree, game: Option<&dyn Game>, media: &dyn Media, level: i32)
     ctx.out
 }
 
-/// A relative path with no `..` or empty parts.
+/// A relative path that stays inside the mod folder (see `unpack::safe_rel_path`).
 pub fn safe_path(rel: &str) -> Result<()> {
-    if rel.split('/').any(|p| p == ".." || p.is_empty()) {
+    if !nx2_formats::unpack::safe_rel_path(rel) {
         bail!("{rel}: unsafe path");
     }
     Ok(())
