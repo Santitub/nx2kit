@@ -1,0 +1,24 @@
+[package]
+name = "nx2-core"
+description = "Range-based readers and the NUP (Nintendo Switch 2 package) container"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hex.workspace = true
+zstd.workspace = true
+ureq = { workspace = true, optional = true }
+regex.workspace = true
+rayon.workspace = true
+
+[features]
+default = ["net"]
+# HTTP(S) sources (`open`); off for WebAssembly, where the
+# page hands the package over as a `ReadAt`.
+net = ["dep:ureq"]

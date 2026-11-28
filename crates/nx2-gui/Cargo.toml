@@ -1,0 +1,26 @@
+[package]
+name = "nx2-gui"
+description = "nx2kit GUI: asset browser and mod workshop for Nintendo Switch 2 game files (beta)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "nx2-gui"
+path = "src/main.rs"
+
+[dependencies]
+nx2-core = { path = "../nx2-core" }
+nx2-formats = { path = "../nx2-formats" }
+egui = { version = "=0.36.2", default-features = false }
+eframe = { version = "=0.36.2", default-features = false, features = ["default_fonts", "glow", "persistence", "wayland", "x11"] }
+rfd = "0.15"
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hex.workspace = true
+png = "0.17"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

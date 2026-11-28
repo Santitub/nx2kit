@@ -1,0 +1,14 @@
+[package]
+name = "nx2-formats"
+description = "Readers and writers for Nintendo Switch 2 asset formats (part of nx2kit)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+zstd.workspace = true
+texture2ddecoder = "0.1"
+png = "0.17"
+serde_json = { workspace = true, features = ["preserve_order"] }

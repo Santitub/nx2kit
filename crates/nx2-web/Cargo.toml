@@ -1,0 +1,20 @@
+[package]
+name = "nx2-web"
+description = "nx2kit in the browser: reads a NUP through the page, converts files and packs mods (WebAssembly)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nx2-core = { path = "../nx2-core", default-features = false }
+nx2-formats = { path = "../nx2-formats" }
+nx2-pack = { path = "../nx2-pack" }
+anyhow.workspace = true
+serde_json.workspace = true
+# Must match the wasm-bindgen CLI that generates the JS glue.
+wasm-bindgen = "=0.2.127"

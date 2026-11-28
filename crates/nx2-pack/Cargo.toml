@@ -1,0 +1,12 @@
+[package]
+name = "nx2-pack"
+description = "A mod tree (as nx2 dump writes it) back to game files, in memory"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+nx2-formats = { path = "../nx2-formats" }
+anyhow.workspace = true
+serde_json.workspace = true

@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OOT Remake Randomizer</title>
+<meta name="description" content="Make a randomizer mod for the Ocarina of Time remake from your own copy of the game, in the browser.">
+<style>
+  :root {
+    --bg: #efe8d8;
+    --bg-deep: #e4dbc6;
+    --paper: #f8f4ea;
+    --ink: #2b2519;
+    --ink-soft: #5d5443;
+    --ink-faint: #8a8170;
+    --rule: #d3c7ab;
+    --gold: #9a7425;
+    --gold-soft: #c9ab6a;
+    --green: #2e5b3f;
+    --green-ink: #f6f1e4;
+    --green-soft: #dfe7d9;
+    --err: #9b2c1f;
+    --err-soft: #f3dcd4;
+    --shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 1px 2px rgba(60,45,20,.08);
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia, serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #121612; --bg-deep: #0d100d; --paper: #1a1f19; --ink: #ebe3cf; --ink-soft: #b9b09b;
+      --ink-faint: #857d6b; --rule: #343a2f; --gold: #cfaa5c; --gold-soft: #7d6838; --green: #86b592;
+      --green-ink: #102016; --green-soft: #22301f; --err: #f0907e; --err-soft: #3a1f19;
+      --shadow: 0 1px 2px rgba(0,0,0,.35); color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #121612; --bg-deep: #0d100d; --paper: #1a1f19; --ink: #ebe3cf; --ink-soft: #b9b09b;
+    --ink-faint: #857d6b; --rule: #343a2f; --gold: #cfaa5c; --gold-soft: #7d6838; --green: #86b592;
+    --green-ink: #102016; --green-soft: #22301f; --err: #f0907e; --err-soft: #3a1f19;
+    --shadow: 0 1px 2px rgba(0,0,0,.35); color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.55 var(--sans);
+    background-image: linear-gradient(var(--bg-deep), var(--bg) 320px);
+    background-repeat: no-repeat;
+  }
+  main { max-width: 820px; margin: 0 auto; padding: 0 16px 72px; }
+  a { color: var(--green); }
+  code { font: .88em var(--mono); background: var(--bg-deep); padding: 1px 5px; border-radius: 3px; }
+
+  /* Header */
+  header { text-align: center; padding: 56px 0 36px; }
+  .eyebrow {
+    font: 600 .72rem/1 var(--sans); letter-spacing: .22em; text-transform: uppercase;
+    color: var(--gold); margin: 0 0 14px;
+  }
+  h1 {
+    font: 400 clamp(2rem, 6vw, 3.1rem)/1.05 var(--serif); margin: 0;
+    letter-spacing: .01em; font-variant: small-caps;
+  }
+  .ornament {
+    display: flex; align-items: center; gap: 12px; justify-content: center;
+    margin: 18px auto 16px; max-width: 340px; color: var(--gold-soft);
+  }
+  .ornament::before, .ornament::after { content: ""; flex: 1; height: 1px; background: currentColor; }
+  .ornament span { width: 7px; height: 7px; transform: rotate(45deg); border: 1px solid var(--gold); }
+  .lede { color: var(--ink-soft); max-width: 34em; margin: 0 auto; }
+
+  /* Sections */
+  section {
+    background: var(--paper); border: 1px solid var(--rule); border-radius: 4px;
+    box-shadow: var(--shadow); padding: 26px 28px 28px; margin-bottom: 18px;
+  }
+  .head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 16px; }
+  .num { font: italic 400 1.15rem/1 var(--serif); color: var(--gold); min-width: 1.6em; }
+  h2 { font: 400 1.45rem/1.2 var(--serif); margin: 0; }
+  h3 {
+    font: 600 .72rem/1 var(--sans); letter-spacing: .16em; text-transform: uppercase;
+    color: var(--ink-faint); margin: 26px 0 10px;
+  }
+  .hint { color: var(--ink-faint); font-size: .9rem; margin: 10px 0 0; }
+
+  /* File picker */
+  .file {
+    display: flex; align-items: center; gap: 16px; padding: 16px 18px; cursor: pointer;
+    border: 1px dashed var(--gold-soft); border-radius: 4px; background: var(--bg);
+    transition: border-color .15s, background .15s;
+  }
+  .file:hover, .file.over { border-color: var(--gold); }
+  .file.has { border-style: solid; border-color: var(--green); background: var(--green-soft); }
+  .file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .file:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .file .icon { flex: none; width: 34px; height: 40px; color: var(--gold); }
+  .file.has .icon { color: var(--green); }
+  .file strong { display: block; font-weight: 600; word-break: break-all; }
+  .file small { color: var(--ink-faint); }
+
+  /* Seed */
+  .seed { display: flex; gap: 8px; flex-wrap: wrap; }
+  input[type=text] {
+    font: 500 1.15rem/1 var(--mono); letter-spacing: .04em; padding: 11px 14px; width: 13em; max-width: 100%;
+    border: 1px solid var(--rule); border-radius: 4px; background: var(--bg); color: var(--ink);
+  }
+  input[type=text]:focus { outline: 2px solid var(--gold); outline-offset: 1px; border-color: var(--gold); }
+
+  button, .btn {
+    font: 600 .95rem/1 var(--sans); padding: 12px 18px; border-radius: 4px; cursor: pointer;
+    border: 1px solid var(--rule); background: var(--paper); color: var(--ink); text-decoration: none;
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  button:hover, .btn:hover { border-color: var(--gold-soft); }
+  button:focus-visible, .btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .primary { background: var(--green); color: var(--green-ink); border-color: var(--green); }
+  .primary:hover { border-color: var(--green); filter: brightness(1.08); }
+  .big { padding: 15px 26px; font-size: 1.02rem; }
+
+  /* Presets */
+  .presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .presets label { cursor: pointer; }
+  .presets input { position: absolute; opacity: 0; }
+  .presets span {
+    display: block; height: 100%; padding: 12px 14px; border: 1px solid var(--rule); border-radius: 4px;
+    background: var(--bg);
+  }
+  .presets b { display: block; font: 400 1.08rem/1.2 var(--serif); }
+  .presets small { display: block; color: var(--ink-faint); font-size: .8rem; line-height: 1.35; margin-top: 3px; }
+  .presets input:checked + span { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); background: var(--paper); }
+  .presets input:focus-visible + span { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+  /* Groups */
+  .groups { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
+  .opt {
+    display: grid; grid-template-columns: auto 1fr auto; gap: 2px 12px; align-items: start; align-content: start;
+    padding: 10px 0; border-top: 1px solid var(--rule); cursor: pointer;
+  }
+  .opt input { margin: 3px 0 0; width: 17px; height: 17px; accent-color: var(--green); }
+  .opt .t { font-weight: 600; }
+  .opt .d { grid-column: 2 / 4; color: var(--ink-faint); font-size: .86rem; line-height: 1.4; }
+  .opt .n { font: .8rem var(--mono); color: var(--ink-faint); padding-top: 3px; }
+  .opt.off .t { color: var(--ink-soft); }
+  .opt.locked { cursor: not-allowed; opacity: .55; }
+
+  .seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 4px; overflow: hidden; flex-wrap: wrap; }
+  .seg label { cursor: pointer; }
+  .seg.off { opacity: .5; }
+  .seg.off label { cursor: not-allowed; }
+  .seg input { position: absolute; opacity: 0; }
+  .seg span { display: block; padding: 10px 16px; background: var(--bg); border-right: 1px solid var(--rule); font-size: .93rem; }
+  .seg label:last-child span { border-right: 0; }
+  .seg input:checked + span { background: var(--green); color: var(--green-ink); font-weight: 600; }
+  .seg input:focus-visible + span { outline: 2px solid var(--gold); outline-offset: -2px; }
+
+  .summary {
+    display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline;
+    margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--rule); color: var(--ink-soft); font-size: .93rem;
+  }
+  .summary b { font: 400 1.25rem var(--serif); color: var(--ink); }
+  .summary a { font-size: .88rem; }
+
+  /* Generate */
+  .go-row { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  .go-row .hint { margin: 0; }
+
+  .phases { list-style: none; margin: 22px 0 0; padding: 0; display: grid; gap: 2px; }
+  .phases li {
+    display: grid; grid-template-columns: 22px 1fr; gap: 10px; align-items: center;
+    padding: 7px 0; color: var(--ink-faint);
+  }
+  .phases i {
+    width: 12px; height: 12px; justify-self: center; border: 1px solid currentColor; transform: rotate(45deg);
+  }
+  .phases li.now { color: var(--ink); }
+  .phases li.now i { border-color: var(--gold); background: var(--gold); animation: pulse 1.2s ease-in-out infinite; }
+  .phases li.ok { color: var(--ink-soft); }
+  .phases li.ok i { background: var(--green); border-color: var(--green); }
+  .phases small { color: var(--ink-faint); margin-left: 6px; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .phases li.now i { animation: none; } }
+
+  .bar { height: 3px; background: var(--rule); margin-top: 16px; overflow: hidden; }
+  .bar div { height: 100%; width: 0; background: var(--gold); transition: width .3s; }
+
+  .notice { margin-top: 18px; padding: 14px 16px; border-left: 3px solid var(--err); background: var(--err-soft); }
+  .notice b { color: var(--err); }
+
+  details { margin-top: 18px; }
+  summary { cursor: pointer; color: var(--ink-faint); font-size: .88rem; }
+  pre {
+    margin: 10px 0 0; max-height: 300px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+    font: 12px/1.5 var(--mono); color: var(--ink-soft); background: var(--bg); border: 1px solid var(--rule);
+    padding: 12px; border-radius: 4px;
+  }
+
+  .done { margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--rule); }
+  .done h3 { margin-top: 0; }
+  .done ol { margin: 0 0 18px; padding-left: 1.3em; color: var(--ink-soft); }
+  .done li { margin: 4px 0; }
+
+  footer { text-align: center; color: var(--ink-faint); font-size: .84rem; padding: 18px 0 0; }
+  footer p { margin: 4px 0; }
+  .theme { background: none; border: 0; padding: 4px; color: var(--ink-faint); text-decoration: underline; font-weight: 400; font-size: .84rem; }
+
+  @media (max-width: 680px) {
+    header { padding: 36px 0 26px; }
+    section { padding: 20px 18px 22px; }
+    .presets { grid-template-columns: 1fr 1fr; }
+    .groups { grid-template-columns: 1fr; }
+    .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; }
+    .seg span { height: 100%; padding: 10px 8px; text-align: center; font-size: .86rem; line-height: 1.3; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow">A mod for the remake</p>
+    <h1>OOT Remake Randomizer</h1>
+    <div class="ornament" aria-hidden="true"><span></span></div>
+    <p class="lede">Shuffles where every item in the game is and gives you the mod, ready to install.
+      It is made in your browser from your own copy: the game is not uploaded anywhere.</p>
+  </header>
+
+  <section aria-labelledby="h-game">
+    <div class="head"><span class="num">i.</span><h2 id="h-game">Your copy of the game</h2></div>
+    <label class="file" id="drop">
+      <svg class="icon" viewBox="0 0 34 40" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+        <path d="M5 2.5h16l8 8v27H5z"/><path d="M21 2.5v8h8"/><path d="M11 20h12M11 25h12M11 30h8"/>
+      </svg>
+      <div>
+        <strong id="file-name">Choose the .nup file</strong>
+        <small id="file-info">Or drop it here. Only the parts the randomizer needs are read.</small>
+      </div>
+      <input id="nup" type="file" accept=".nup">
+    </label>
+  </section>
+
+  <section aria-labelledby="h-seed">
+    <div class="head"><span class="num">ii.</span><h2 id="h-seed">Seed</h2></div>
+    <div class="seed">
+      <input id="seed" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" aria-label="Seed" autocomplete="off">
+      <button id="dice" type="button">Random</button>
+    </div>
+    <p class="hint">The same seed with the same options always gives the same mod.</p>
+  </section>
+
+  <section aria-labelledby="h-mix">
+    <div class="head"><span class="num">iii.</span><h2 id="h-mix">What is shuffled</h2></div>
+    <div class="presets" role="radiogroup" aria-label="Preset">
+      <label><input type="radio" name="preset" value="full"><span><b>Everything</b><small>Every group below.</small></span></label>
+      <label><input type="radio" name="preset" value="simple"><span><b>Simple</b><small>Chests and gifts; songs, shops and boss keys as usual, small keys as key rings.</small></span></label>
+      <label><input type="radio" name="preset" value="custom"><span><b>Custom</b><small>Pick group by group below.</small></span></label>
+    </div>
+
+    <div id="groups"></div>
+
+    <h3>Small keys</h3>
+    <div class="seg" role="radiogroup" aria-label="Small keys" id="keys-seg">
+      <label><input type="radio" name="keys" value="ring"><span>Key rings</span></label>
+      <label><input type="radio" name="keys" value="dungeon"><span>Loose, in their dungeon</span></label>
+      <label><input type="radio" name="keys" value="loose"><span>Loose, anywhere</span></label>
+    </div>
+    <p class="hint" id="keys-hint">Key rings: one per dungeon opens all its doors. Loose: each key on its own; the placement follows the remake's room-by-room logic, so no order of opening doors leaves you stuck.</p>
+
+    <h3>Gold Skulltula tokens</h3>
+    <div class="groups">
+      <label class="opt" id="skull-opt"><input type="checkbox" id="skull"><span class="t">Shuffle the tokens</span>
+        <span class="n" id="skull-n" title="locations"></span><span class="d">What Gold Skulltulas drop joins the shuffle (and they give other items).</span></label>
+    </div>
+
+    <h3>Pots, rocks and crates</h3>
+    <div class="seg" role="radiogroup" aria-label="Minor items">
+      <label><input type="radio" name="minor" value="yes"><span>Shuffle</span></label>
+      <label><input type="radio" name="minor" value="no"><span>Do not shuffle</span></label>
+    </div>
+    <p class="hint">The rupees, hearts, arrows and other minor items they drop. It is decided here: the game does not ask.</p>
+
+    <div class="summary">
+      <span><b id="count">0</b> locations shuffled <span id="count-of"></span></span>
+      <a href="#" id="reset">Back to the defaults</a>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-go">
+    <div class="head"><span class="num">iv.</span><h2 id="h-go">Generate</h2></div>
+    <div class="go-row">
+      <button id="go" class="primary big" type="button" disabled>Generate the mod</button>
+      <p class="hint" id="go-hint">First choose your copy of the game.</p>
+    </div>
+
+    <div id="progress" hidden>
+      <div class="bar"><div id="bar"></div></div>
+      <ol class="phases" id="phases"></ol>
+      <div class="notice" id="notice" hidden></div>
+      <details id="log-box"><summary>Detailed log</summary><pre id="log"></pre></details>
+    </div>
+
+    <div class="done" id="result" hidden>
+      <h3>Mod ready</h3>
+      <ol>
+        <li>Unzip it.</li>
+        <li>Copy the <code>OOTRemakeRandomizer</code> folder into the game's mod folder
+          (<code>load/0400486024DEC000/</code> in the emulator).</li>
+        <li>Start a new game.</li>
+      </ol>
+      <a id="download" class="btn primary" download>Download the zip</a>
+      <p class="hint">It holds <code>spoiler.json</code>, the solution: where every item ended up.</p>
+    </div>
+  </section>
+
+  <footer>
+    <p>A fan project, not affiliated with Nintendo. It contains no game files.</p>
+    <p><button class="theme" id="theme" type="button">Theme: auto</button></p>
+  </footer>
+</main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem("rando." + k)); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem("rando." + k, JSON.stringify(v)); } catch {} },
+};
+
+// The groups of logic.GROUPS, in the order and words of the page.
+const SECTIONS = [
+  ["World", [
+    ["chests", "Chests", "The chests of the world and of the dungeons."],
+    ["hearts", "Heart pieces in plain sight", "The ones on the ground or on ledges."],
+    ["scrubs", "Deku scrubs", "The one-time sales: heart pieces and upgrades."],
+    ["fairies", "Great fairies", "Magic, magic spells and the defense upgrade."],
+    ["ocarinas", "Ocarinas", "The Fairy Ocarina and the Ocarina of Time, as a progressive upgrade."],
+    ["tunics", "Tunics", "The Goron and the Zora tunic."],
+  ]],
+  ["People", [
+    ["npc", "Gifts from people", "What they give when you talk to them or help them."],
+    ["minigames", "Minigames", "Shooting galleries, bowling, fishing, races…"],
+    ["songs", "Songs", "When shuffled, whoever taught a song gives an item instead, with no lesson."],
+    ["trade", "Trading sequence", "From the Pocket Egg to the Biggoron's Sword."],
+  ]],
+  ["Shops and rewards", [
+    ["shops", "Shops", "The first shelves of every shop, with new prices."],
+    ["rewards", "Boss rewards", "Spiritual stones and medallions, among the bosses."],
+  ]],
+  ["Dungeons", [
+    ["small_keys", "Small keys", "Key rings or loose: chosen further down. They are always shuffled."],
+    ["boss_keys", "Boss keys", "They can end up outside their dungeon."],
+    ["maps", "Maps and compasses", "They can end up outside their dungeon."],
+  ]],
+];
+const ALL = SECTIONS.flatMap(([, g]) => g.map(([id]) => id));
+// Groups left vanilla by each preset (the Skulltula tokens have their own
+// switch, #skull).
+const PRESETS = {
+  full: [],
+  simple: ["songs", "ocarinas", "tunics", "trade", "shops", "boss_keys", "maps", "rewards"],
+};
+const SKULL = "skulltulas";
+
+let meta = { groups: {}, requires: { skulltulas: "chests" }, default_vanilla: ["skulltulas"] };
+
+function renderGroups() {
+  const root = $("groups");
+  root.innerHTML = "";
+  for (const [title, items] of SECTIONS) {
+    const h = document.createElement("h3");
+    h.textContent = title;
+    root.append(h);
+    const grid = document.createElement("div");
+    grid.className = "groups";
+    for (const [id, name, desc] of items) {
+      const row = document.createElement("label");
+      row.className = "opt";
+      row.dataset.group = id;
+      row.innerHTML = `<input type="checkbox" value="${id}"><span class="t"></span>` +
+        `<span class="n"></span><span class="d"></span>`;
+      row.querySelector(".t").textContent = name;
+      row.querySelector(".d").textContent = desc;
+      row.querySelector(".n").textContent = meta.groups[id] ?? "";
+      row.querySelector(".n").title = "locations";
+      grid.append(row);
+    }
+    root.append(grid);
+  }
+}
+
+const boxes = () => [...document.querySelectorAll("#groups input")];
+const groupVanilla = () => boxes().filter((b) => !b.checked).map((b) => b.value).sort();
+const vanilla = () => [...groupVanilla(), ...($("skull").checked ? [] : [SKULL])].sort();
+
+function applyVanilla(v, skull) {
+  for (const b of boxes()) b.checked = !v.includes(b.value);
+  if (skull !== undefined) $("skull").checked = skull;
+  refresh();
+}
+
+function presetFor(v) {
+  const key = v.join(",");
+  return Object.keys(PRESETS).find((p) => [...PRESETS[p]].sort().join(",") === key) || "custom";
+}
+
+function refresh() {
+  // A group that needs another one shuffled (tokens need chests).
+  const sk = $("skull");
+  sk.value = SKULL;
+  for (const [g, need] of Object.entries(meta.requires)) {
+    const b = [...boxes(), sk].find((x) => x.value === g);
+    const n = boxes().find((x) => x.value === need);
+    if (!b || !n) continue;
+    const locked = !n.checked;
+    if (locked) b.checked = false;
+    b.disabled = locked;
+    b.closest(".opt").classList.toggle("locked", locked);
+    b.closest(".opt").title = locked ? "Shuffling them needs the chests shuffled too." : "";
+  }
+  // The small keys cannot stay as in the game (fill.py).
+  const keysBox = boxes().find((x) => x.value === "small_keys");
+  if (keysBox) {
+    keysBox.checked = true;
+    keysBox.disabled = true;
+  }
+  for (const b of [...boxes(), sk]) b.closest(".opt").classList.toggle("off", !b.checked);
+  const v = vanilla();
+  document.querySelector(`input[name=preset][value=${presetFor(groupVanilla())}]`).checked = true;
+  // The key mode only matters with the small keys shuffled.
+  const keys = !v.includes("small_keys");
+  document.querySelectorAll("input[name=keys]").forEach((r) => r.disabled = !keys);
+  $("keys-seg").classList.toggle("off", !keys);
+  $("skull-n").textContent = meta.groups[SKULL] ?? "";
+  const counted = [...ALL, SKULL];
+  const total = counted.reduce((s, g) => s + (meta.groups[g] || 0), 0);
+  const mixed = counted.filter((g) => !v.includes(g)).reduce((s, g) => s + (meta.groups[g] || 0), 0);
+  $("count").textContent = mixed;
+  $("count-of").textContent = total ? `of ${total}` : "";
+  store.set("vanilla", v);
+}
+
+function minorLoose() { return document.querySelector("input[name=minor]:checked").value; }
+function keyMode() { return document.querySelector("input[name=keys]:checked").value; }
+
+// --- File ---
+let nup = null;
+function fmtSize(n) {
+  return n >= 2 ** 30 ? (n / 2 ** 30).toFixed(1) + " GB"
+                      : (n / 2 ** 20).toFixed(0) + " MB";
+}
+function setFile(f) {
+  if (!f) return;
+  nup = f;
+  $("drop").classList.add("has");
+  $("file-name").textContent = f.name;
+  $("file-info").textContent = fmtSize(f.size) + (/\.nup$/i.test(f.name) ? "" : " · this does not look like a .nup");
+  updateGo();
+}
+$("nup").onchange = () => setFile($("nup").files[0]);
+const drop = $("drop");
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (e) => {
+  e.preventDefault();
+  drop.classList.remove("over");
+  setFile(e.dataTransfer.files[0]);
+});
+
+// --- Seed ---
+const randomSeed = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e9);
+$("seed").value = randomSeed();
+$("dice").onclick = () => { $("seed").value = randomSeed(); updateGo(); };
+$("seed").oninput = () => { $("seed").value = $("seed").value.replace(/\D/g, ""); updateGo(); };
+
+let busy = false;
+function updateGo() {
+  const ok = nup && $("seed").value !== "";
+  $("go").disabled = !ok || busy;
+  $("go-hint").textContent = busy ? "About 30-60 seconds. Do not close the tab."
+    : !nup ? "First choose your copy of the game."
+    : $("seed").value === "" ? "Type a seed."
+    : "About 30-60 seconds, depending on the computer.";
+}
+
+// --- Theme ---
+const THEMES = ["auto", "light", "dark"];
+const THEME_NAMES = { auto: "auto", light: "light", dark: "dark" };
+function setTheme(t) {
+  if (t === "auto") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = t;
+  $("theme").textContent = "Theme: " + THEME_NAMES[t];
+  store.set("theme", t);
+}
+$("theme").onclick = () => {
+  const cur = store.get("theme") || "auto";
+  setTheme(THEMES[(THEMES.indexOf(cur) + 1) % THEMES.length]);
+};
+setTheme(THEMES.includes(store.get("theme")) ? store.get("theme") : "auto");
+
+// --- Progress ---
+const PHASES = ["Set up nx2 and Python", "Read the game", "Shuffle", "Pack the mod"];
+function showPhase(i, text, frac) {
+  [...$("phases").children].forEach((li, j) => {
+    li.className = j < i ? "ok" : j === i ? "now" : "";
+    li.querySelector("small").textContent = j === i ? text : "";
+  });
+  $("bar").style.width = (100 * (i + (frac || 0)) / PHASES.length).toFixed(1) + "%";
+}
+function finish(ok) {
+  busy = false;
+  updateGo();
+  [...$("phases").children].forEach((li) => {
+    if (ok) li.className = "ok";
+    else if (li.className === "now") li.className = "";
+    li.querySelector("small").textContent = "";
+  });
+  if (ok) $("bar").style.width = "100%";
+}
+function notice(title, text) {
+  const n = $("notice");
+  n.hidden = false;
+  n.innerHTML = "<b></b> <span></span>";
+  n.querySelector("b").textContent = title;
+  n.querySelector("span").textContent = text;
+}
+
+let worker = null;
+let url = null;
+$("go").onclick = () => {
+  if (!nup || busy) return;
+  const seed = parseInt($("seed").value, 10);
+  busy = true;
+  updateGo();
+  $("result").hidden = true;
+  $("progress").hidden = false;
+  $("notice").hidden = true;
+  $("log").textContent = "";
+  $("phases").innerHTML = PHASES.map((p) => `<li><i></i><span>${p}<small></small></span></li>`).join("");
+  showPhase(0, "", 0);
+  worker ??= new Worker("worker.js");
+  worker.onerror = (e) => {
+    notice("Could not generate the mod.", e.message || "Error in the background worker.");
+    finish(false);
+  };
+  worker.onmessage = (e) => {
+    const m = e.data;
+    if (m.step) {
+      showPhase(m.phase ?? 0, m.step, m.frac);
+      $("log").textContent += "» " + m.step + "\n";
+    }
+    if (m.log !== undefined) $("log").textContent += m.log + "\n";
+    $("log").scrollTop = $("log").scrollHeight;
+    if (m.refused) {
+      notice("These options do not work together.", m.refused);
+      finish(false);
+    }
+    if (m.error) {
+      $("log").textContent += m.error + "\n";
+      notice("Could not generate the mod.", "Check that the file is the game's NUP with the update. " +
+        "The detailed log has the error.");
+      finish(false);
+      worker.terminate();
+      worker = null;
+    }
+    if (m.done) {
+      finish(true);
+      if (url) URL.revokeObjectURL(url);
+      url = URL.createObjectURL(new Blob([m.zip], { type: "application/zip" }));
+      $("download").href = url;
+      $("download").download = `OOTRemakeRandomizer_${m.seed}.zip`;
+      $("result").querySelector("h3").textContent = `Mod ready · seed ${m.seed}` +
+        (m.secs ? ` · ${m.secs} s` : "");
+      $("result").hidden = false;
+      document.body.dataset.done = m.seed;
+    }
+  };
+  worker.postMessage({ nup, seed, vanilla: vanilla(), minorLoose: minorLoose(), keys: keyMode() });
+};
+
+// --- Options ---
+document.querySelectorAll("input[name=preset]").forEach((r) => r.onchange = () => {
+  if (r.value !== "custom") applyVanilla(PRESETS[r.value]);
+});
+document.querySelectorAll("input[name=minor]").forEach((r) => r.onchange = () => store.set("minor", r.value));
+document.querySelectorAll("input[name=keys]").forEach((r) => r.onchange = () => store.set("keys", r.value));
+$("skull").onchange = refresh;
+function setRadio(name, value) {
+  document.querySelector(`input[name=${name}][value=${value}]`).checked = true;
+  store.set(name, value);
+}
+$("reset").onclick = (e) => {
+  e.preventDefault();
+  applyVanilla(PRESETS.full, !meta.default_vanilla.includes(SKULL));
+  setRadio("minor", "no");
+  setRadio("keys", "ring");
+};
+
+function start() {
+  renderGroups();
+  $("groups").addEventListener("change", refresh);
+  const saved = store.get("vanilla");
+  const v = Array.isArray(saved) ? saved : meta.default_vanilla;
+  applyVanilla(v.filter((g) => ALL.includes(g)), !v.includes(SKULL));
+  const s = store.get("minor");
+  document.querySelector(`input[name=minor][value=${s === "yes" ? "yes" : "no"}]`).checked = true;
+  const k = store.get("keys");
+  document.querySelector(`input[name=keys][value=${["loose", "dungeon", "ring"].includes(k) ? k : "ring"}]`).checked = true;
+  updateGo();
+}
+fetch("data/groups.json").then((r) => r.ok ? r.json() : null).catch(() => null)
+  .then((m) => { if (m) meta = m; start(); });
+</script>
+</body>
+</html>

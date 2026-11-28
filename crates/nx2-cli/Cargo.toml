@@ -1,0 +1,32 @@
+[package]
+name = "nx2-cli"
+description = "nx2kit command-line tool: extract, convert and mod Nintendo Switch 2 game files"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "nx2"
+path = "src/main.rs"
+
+[dependencies]
+nx2-core = { path = "../nx2-core" }
+nx2-formats = { path = "../nx2-formats" }
+nx2-ndve = { path = "../nx2-ndve" }
+nx2-pack = { path = "../nx2-pack" }
+libloading = "0.8"
+regex.workspace = true
+rayon.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hex.workspace = true
+clap.workspace = true
+indicatif.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+zstd.workspace = true
